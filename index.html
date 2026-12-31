@@ -7,7 +7,7 @@
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Postal Cuenta Regresiva 2027" />
-  <meta property="og:description" content="Fuegos artificiales, música elegible, dedicatoria y conteo real hacia el 2027." />
+  <meta property="og:description" content="Fuegos artificiales, playlist ordenable, dedicatoria y conteo real hacia el 2027." />
   <meta property="og:url" content="https://erickadrianlopezhidalgo181-cmyk.github.io/postal-2027/index.html" />
 
   <style>
@@ -27,11 +27,11 @@
     .now-playing {
       position: fixed; bottom: 18px; left: 18px;
       display: flex; align-items: center; gap: 10px;
-      background: rgba(12, 16, 34, 0.72);
+      background: rgba(12, 16, 34, 0.78);
       border: 1px solid rgba(255, 207, 104, 0.35);
       border-radius: 999px; padding: 7px 13px;
       backdrop-filter: blur(8px); z-index: 10; font-size: 12px;
-      pointer-events: none; max-width: min(46vw, 320px);
+      pointer-events: none; max-width: min(46vw, 340px);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .eq { display: flex; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
@@ -45,7 +45,7 @@
     .controls {
       position: fixed; bottom: 18px; right: 18px;
       display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
-      z-index: 10; max-width: min(92vw, 820px);
+      z-index: 10; max-width: min(92vw, 860px);
     }
     button, select {
       background: rgba(255, 255, 255, 0.12); color: #fff6ef;
@@ -54,6 +54,46 @@
       outline: none;
     }
     select option { background: #0c1022; color: #fff6ef; }
+
+    .panel {
+      position: fixed; right: 18px; bottom: 72px;
+      width: min(92vw, 370px); max-height: 56vh;
+      display: none; flex-direction: column; gap: 10px;
+      background: rgba(12, 16, 34, 0.92);
+      border: 1px solid rgba(255, 207, 104, 0.45);
+      border-radius: 16px; padding: 12px;
+      backdrop-filter: blur(10px); z-index: 25;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .panel.open { display: flex; }
+    .panel-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 13px; font-weight: 600; color: #ffcf68;
+    }
+    .panel-add { display: flex; gap: 6px; }
+    .panel-add select { flex: 1; padding: 6px 10px; font-size: 12px; }
+    .playlist {
+      list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      padding-right: 2px;
+    }
+    .track-item {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px; padding: 7px 8px; font-size: 12px;
+    }
+    .track-item.active {
+      border-color: #ffcf68;
+      background: rgba(255, 207, 104, 0.16);
+    }
+    .track-title {
+      flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .track-actions { display: flex; gap: 4px; }
+    .track-actions button {
+      padding: 4px 7px; font-size: 11px; border-radius: 8px;
+    }
+    .panel-note { font-size: 11px; color: rgba(255, 246, 239, 0.68); line-height: 1.35; }
 
     .dedication-box {
       position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
@@ -75,9 +115,29 @@
     <button id="saveDedication">Guardar</button>
   </div>
 
+  <aside class="panel" id="playlistPanel" aria-label="Lista de reproducción">
+    <div class="panel-header">
+      <span id="panelTitle">🎶 Lista de reproducción</span>
+      <button id="closePanel">✕</button>
+    </div>
+    <div class="panel-add">
+      <select id="addPresetSelect">
+        <option value="bells">🔔 Campanas 2027</option>
+        <option value="synth">✨ Synth Festivo</option>
+        <option value="piano">🌙 Piano Nocturno</option>
+        <option value="beat">🔥 Beat Urbano</option>
+      </select>
+      <button id="addPresetBtn">+ Añadir</button>
+    </div>
+    <ul class="playlist" id="playlistList"></ul>
+    <p class="panel-note" id="panelNote">
+      Las canciones locales se quedan en tu dispositivo. Al copiar el link se conserva el orden de pistas integradas.
+    </p>
+  </aside>
+
   <canvas id="scene"></canvas>
-  <audio id="localAudio" loop preload="metadata"></audio>
-  <input id="audioFileInput" type="file" accept="audio/*" hidden />
+  <audio id="localAudio" preload="metadata"></audio>
+  <input id="audioFileInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac,.opus" multiple hidden />
 
   <div class="now-playing" id="nowPlaying">
     <div class="eq paused" id="eqBars">
@@ -87,15 +147,8 @@
   </div>
 
   <div class="controls">
-    <select id="musicSelect" aria-label="Elegir música">
-      <option value="off">🎵 Sin música</option>
-      <option value="bells">🔔 Campanas 2027</option>
-      <option value="synth">✨ Synth Festivo</option>
-      <option value="piano">🌙 Piano Nocturno</option>
-      <option value="beat">🔥 Beat Urbano</option>
-      <option value="local" id="localOption" hidden>📂 Mi MP3 local</option>
-    </select>
-    <button id="pickAudioBtn">📂 Subir MP3</button>
+    <button id="togglePlaylist">🎶 Playlist</button>
+    <button id="pickAudioBtn">📂 Elegir canciones</button>
     <button id="toggleLang">🌐 ES / EN</button>
     <button id="toggleSound">🔊 Sonido: ON</button>
     <button id="toggleRatio">📱 9:16</button>
@@ -114,9 +167,13 @@
     const localAudio = document.getElementById("localAudio");
     const audioFileInput = document.getElementById("audioFileInput");
     const pickAudioBtn = document.getElementById("pickAudioBtn");
-    const localOption = document.getElementById("localOption");
+    const togglePlaylistBtn = document.getElementById("togglePlaylist");
+    const playlistPanel = document.getElementById("playlistPanel");
+    const closePanelBtn = document.getElementById("closePanel");
+    const addPresetSelect = document.getElementById("addPresetSelect");
+    const addPresetBtn = document.getElementById("addPresetBtn");
+    const playlistList = document.getElementById("playlistList");
 
-    const musicSelect = document.getElementById("musicSelect");
     const eqBars = document.getElementById("eqBars");
     const trackLabel = document.getElementById("trackLabel");
     const toggleLangBtn = document.getElementById("toggleLang");
@@ -130,8 +187,7 @@
     const replayBtn = document.getElementById("replay");
 
     let lang = "es", soundEnabled = true, verticalMode = false, forceCelebrate = false;
-    let lastBeepSecond = null, audioCtx = null, masterGain = null, musicTimer = null, stepIndex = 0;
-    let localTrackName = "", localObjectUrl = null;
+    let lastBeepSecond = null, audioCtx = null, masterGain = null, synthTimer = null, eqTimer = null, stepIndex = 0;
 
     const params = new URLSearchParams(window.location.search);
     const urlMsg = params.get("msg");
@@ -143,52 +199,58 @@
     const urlLang = params.get("lang");
     if (urlLang === "en" || urlLang === "es") lang = urlLang;
 
-    const validTracks = ["off", "bells", "synth", "piano", "beat"];
-    const urlMusic = params.get("music");
-    let currentTrack = validTracks.includes(urlMusic)
-      ? urlMusic
-      : (validTracks.includes(localStorage.getItem("postal2027_music")) ? localStorage.getItem("postal2027_music") : "bells");
-    musicSelect.value = currentTrack;
-
-    const trackNames = {
-      es: { off: "Sin música", bells: "Campanas 2027", synth: "Synth Festivo", piano: "Piano Nocturno", beat: "Beat Urbano", local: "MP3 local" },
-      en: { off: "Music Off", bells: "2027 Bells", synth: "Festive Synth", piano: "Night Piano", beat: "Urban Beat", local: "Local MP3" }
+    const presetMeta = {
+      bells: { es: "🔔 Campanas 2027", en: "🔔 2027 Bells", tempo: 340, type: "sine", loops: 3, notes: [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 587.33, 880] },
+      synth: { es: "✨ Synth Festivo", en: "✨ Festive Synth", tempo: 230, type: "sawtooth", loops: 4, notes: [261.63, 329.63, 392.0, 523.25, 493.88, 392.0, 349.23, 440] },
+      piano: { es: "🌙 Piano Nocturno", en: "🌙 Night Piano", tempo: 460, type: "triangle", loops: 3, notes: [220, 261.63, 329.63, 392.0, 329.63, 293.66, 246.94, 329.63] },
+      beat:  { es: "🔥 Beat Urbano", en: "🔥 Urban Beat", tempo: 200, type: "square", loops: 5, notes: [110, 0, 110, 146.83, 130.81, 0, 164.81, 146.83] }
     };
+    const validPresets = Object.keys(presetMeta);
+
+    function parseInitialPlaylist() {
+      const paramList = (params.get("playlist") || "").split(",").map(s => s.trim()).filter(k => validPresets.includes(k));
+      if (paramList.length) return paramList.map((key, i) => ({ id: "p-" + i + "-" + Math.random().toString(36).slice(2, 6), kind: "preset", key }));
+      try {
+        const saved = JSON.parse(localStorage.getItem("postal2027_playlist") || "[]");
+        const clean = saved.filter(k => validPresets.includes(k));
+        if (clean.length) return clean.map((key, i) => ({ id: "p-" + i + "-" + Math.random().toString(36).slice(2, 6), kind: "preset", key }));
+      } catch (_) {}
+      return [
+        { id: "init-1", kind: "preset", key: "bells" },
+        { id: "init-2", kind: "preset", key: "synth" },
+        { id: "init-3", kind: "preset", key: "piano" },
+        { id: "init-4", kind: "preset", key: "beat" }
+      ];
+    }
+
+    let playlist = parseInitialPlaylist();
+    let currentIndex = 0;
 
     const texts = {
       es: {
         missing: "Faltan...", labels: "DÍAS : HRS : MIN : SEG", wish: "¡Feliz Año Nuevo!", year: "2027",
         testOn: "🎉 Probar final", testOff: "⏱ Volver al conteo", soundOn: "🔊 Sonido: ON",
         soundOff: "🔇 Sonido: OFF", ratioVertical: "📱 9:16", ratioFull: "🖥️ Pantalla",
-        copyLink: "🔗 Copiar link", copied: "✅ Link copiado", musicPrefix: "Música",
-        pickAudio: "📂 Subir MP3"
+        copyLink: "🔗 Copiar link", copied: "✅ Link copiado", musicPrefix: "Sonando",
+        pickAudio: "📂 Elegir canciones", playlistBtn: "🎶 Playlist", empty: "Lista vacía. Añade una pista o elige tus canciones."
       },
       en: {
         missing: "Countdown...", labels: "DAYS : HRS : MIN : SEC", wish: "Happy New Year", year: "2027",
         testOn: "🎉 Test finale", testOff: "⏱ Back to timer", soundOn: "🔊 Sound: ON",
         soundOff: "🔇 Sound: OFF", ratioVertical: "📱 9:16", ratioFull: "🖥️ Fullscreen",
-        copyLink: "🔗 Copy link", copied: "✅ Copied", musicPrefix: "Track",
-        pickAudio: "📂 Load MP3"
+        copyLink: "🔗 Copy link", copied: "✅ Copied", musicPrefix: "Playing",
+        pickAudio: "📂 Choose songs", playlistBtn: "🎶 Playlist", empty: "Empty list. Add a track or choose your songs."
       }
     };
 
-    const tracks = {
-      bells: { tempo: 340, type: "sine", notes: [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 587.33, 880] },
-      synth: { tempo: 230, type: "sawtooth", notes: [261.63, 329.63, 392.0, 523.25, 493.88, 392.0, 349.23, 440] },
-      piano: { tempo: 460, type: "triangle", notes: [220, 261.63, 329.63, 392.0, 329.63, 293.66, 246.94, 329.63] },
-      beat:  { tempo: 200, type: "square", notes: [110, 0, 110, 146.83, 130.81, 0, 164.81, 146.83] }
-    };
-
-    function pulseEq(active, energy = 0.7) {
-      const spans = eqBars.children;
-      if (!active) {
-        eqBars.classList.add("paused");
-        return;
-      }
-      eqBars.classList.remove("paused");
-      for (let i = 0; i < spans.length; i++) {
-        const h = Math.max(4, Math.round((0.25 + Math.random() * 0.75 * energy) * 14));
-        spans[i].style.height = h + "px";
+    function savePresetOrder() {
+      const presetOrder = playlist.filter(t => t.kind === "preset").map(t => t.key);
+      localStorage.setItem("postal2027_playlist", JSON.stringify(presetOrder));
+      if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+        const nextUrl = new URL(window.location.href);
+        if (presetOrder.length) nextUrl.searchParams.set("playlist", presetOrder.join(","));
+        else nextUrl.searchParams.delete("playlist");
+        window.history.replaceState({}, "", nextUrl.toString());
       }
     }
 
@@ -199,25 +261,32 @@
       const url = new URL(base);
       url.searchParams.set("msg", dedication);
       url.searchParams.set("lang", lang);
-      url.searchParams.set("music", currentTrack === "local" ? "bells" : currentTrack);
+      const presetOrder = playlist.filter(t => t.kind === "preset").map(t => t.key);
+      if (presetOrder.length) url.searchParams.set("playlist", presetOrder.join(","));
       return url.toString();
+    }
+
+    function pulseEq(active, energy = 0.7) {
+      const spans = eqBars.children;
+      if (!active) { eqBars.classList.add("paused"); return; }
+      eqBars.classList.remove("paused");
+      for (let i = 0; i < spans.length; i++) {
+        const h = Math.max(4, Math.round((0.25 + Math.random() * 0.75 * energy) * 14));
+        spans[i].style.height = h + "px";
+      }
     }
 
     function initAudio() {
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return;
-        audioCtx = new AudioContextClass();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.value = soundEnabled ? 0.55 : 0;
-        masterGain.connect(audioCtx.destination);
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = soundEnabled ? 0.55 : 0;
+          masterGain.connect(audioCtx.destination);
+        }
       }
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      if (currentTrack === "local") {
-        startLocalAudio();
-      } else if (currentTrack !== "off" && !musicTimer) {
-        startMusicLoop();
-      }
     }
 
     function playTone(freq = 660, duration = 0.08, type = "sine", gainVal = 0.06, isMusic = false) {
@@ -230,14 +299,12 @@
         const filter = audioCtx.createBiquadFilter();
         filter.type = "lowpass";
         filter.frequency.setValueAtTime(1400, now);
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
+        osc.type = type; osc.frequency.setValueAtTime(freq, now);
         gain.gain.setValueAtTime(gainVal * 0.35, now);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
         osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
       } else {
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
+        osc.type = type; osc.frequency.setValueAtTime(freq, now);
         gain.gain.setValueAtTime(gainVal, now);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
         osc.connect(gain); gain.connect(masterGain);
@@ -245,42 +312,129 @@
       osc.start(now); osc.stop(now + duration);
     }
 
-    function stopMusicLoop() {
-      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+    function stopPlayback() {
+      if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
+      if (eqTimer) { clearInterval(eqTimer); eqTimer = null; }
       localAudio.pause();
       pulseEq(false);
     }
 
-    function startLocalAudio() {
-      stopMusicLoop();
-      if (!soundEnabled || !localObjectUrl) return;
-      localAudio.muted = false;
-      localAudio.volume = 0.85;
-      localAudio.play().catch(() => {});
-      musicTimer = setInterval(() => {
-        if (!soundEnabled || localAudio.paused) { pulseEq(false); return; }
-        pulseEq(true, 0.85);
-      }, 160);
+    function advanceTrack() {
+      if (!playlist.length) { stopPlayback(); updateLabels(); return; }
+      currentIndex = (currentIndex + 1) % playlist.length;
+      playCurrentTrack();
     }
 
-    function startMusicLoop() {
-      stopMusicLoop();
-      if (currentTrack === "local") { startLocalAudio(); return; }
-      const cfg = tracks[currentTrack];
-      if (!cfg || !soundEnabled) return;
-      stepIndex = 0;
-      musicTimer = setInterval(() => {
-        if (!soundEnabled || !audioCtx || audioCtx.state !== "running") return;
-        const note = cfg.notes[stepIndex % cfg.notes.length];
-        stepIndex++;
-        if (note > 0) {
-          const vol = currentTrack === "beat" ? 0.035 : 0.05;
-          playTone(note, (cfg.tempo / 1000) * 0.85, cfg.type, vol, true);
-          pulseEq(true, currentTrack === "beat" ? 1 : 0.72);
-        } else {
-          pulseEq(true, 0.25);
-        }
-      }, cfg.tempo);
+    function playCurrentTrack() {
+      stopPlayback();
+      if (!playlist.length) { updateLabels(); renderPlaylist(); return; }
+      if (currentIndex >= playlist.length) currentIndex = 0;
+      const track = playlist[currentIndex];
+      renderPlaylist();
+      updateLabels();
+
+      if (!soundEnabled) return;
+      initAudio();
+
+      if (track.kind === "local") {
+        localAudio.src = track.url;
+        localAudio.muted = false;
+        localAudio.volume = 0.85;
+        localAudio.play().catch(() => {});
+        eqTimer = setInterval(() => {
+          if (!soundEnabled || localAudio.paused) { pulseEq(false); return; }
+          pulseEq(true, 0.85);
+        }, 160);
+      } else {
+        const cfg = presetMeta[track.key];
+        if (!cfg) return;
+        stepIndex = 0;
+        const totalSteps = cfg.notes.length * cfg.loops;
+        synthTimer = setInterval(() => {
+          if (!soundEnabled || !audioCtx || audioCtx.state !== "running") return;
+          if (stepIndex >= totalSteps) { advanceTrack(); return; }
+          const note = cfg.notes[stepIndex % cfg.notes.length];
+          stepIndex++;
+          if (note > 0) {
+            const vol = track.key === "beat" ? 0.035 : 0.05;
+            playTone(note, (cfg.tempo / 1000) * 0.85, cfg.type, vol, true);
+            pulseEq(true, track.key === "beat" ? 1 : 0.72);
+          } else {
+            pulseEq(true, 0.25);
+          }
+        }, cfg.tempo);
+      }
+    }
+
+    localAudio.addEventListener("ended", advanceTrack);
+
+    function moveTrack(index, delta) {
+      const target = index + delta;
+      if (target < 0 || target >= playlist.length) return;
+      const activeId = playlist[currentIndex]?.id;
+      const [moved] = playlist.splice(index, 1);
+      playlist.splice(target, 0, moved);
+      currentIndex = Math.max(0, playlist.findIndex(t => t.id === activeId));
+      savePresetOrder();
+      renderPlaylist();
+      updateLabels();
+    }
+
+    function removeTrack(index) {
+      const removed = playlist[index];
+      if (removed?.kind === "local" && removed.url) URL.revokeObjectURL(removed.url);
+      playlist.splice(index, 1);
+      if (index < currentIndex) currentIndex = Math.max(0, currentIndex - 1);
+      else if (index === currentIndex) currentIndex = 0;
+      savePresetOrder();
+      if (!playlist.length) stopPlayback();
+      else if (soundEnabled) playCurrentTrack();
+      renderPlaylist();
+      updateLabels();
+    }
+
+    function renderPlaylist() {
+      playlistList.innerHTML = "";
+      if (!playlist.length) {
+        const li = document.createElement("li");
+        li.className = "panel-note";
+        li.textContent = texts[lang].empty;
+        playlistList.appendChild(li);
+        return;
+      }
+      playlist.forEach((track, idx) => {
+        const li = document.createElement("li");
+        li.className = "track-item" + (idx === currentIndex ? " active" : "");
+
+        const title = document.createElement("span");
+        title.className = "track-title";
+        title.textContent = `${idx + 1}. ` + (track.kind === "local" ? `📂 ${track.name}` : presetMeta[track.key][lang]);
+
+        const actions = document.createElement("div");
+        actions.className = "track-actions";
+
+        const playBtn = document.createElement("button");
+        playBtn.textContent = "▶";
+        playBtn.onclick = () => { currentIndex = idx; soundEnabled = true; playCurrentTrack(); };
+
+        const upBtn = document.createElement("button");
+        upBtn.textContent = "↑";
+        upBtn.disabled = idx === 0;
+        upBtn.onclick = () => moveTrack(idx, -1);
+
+        const downBtn = document.createElement("button");
+        downBtn.textContent = "↓";
+        downBtn.disabled = idx === playlist.length - 1;
+        downBtn.onclick = () => moveTrack(idx, 1);
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "✕";
+        delBtn.onclick = () => removeTrack(idx);
+
+        actions.append(playBtn, upBtn, downBtn, delBtn);
+        li.append(title, actions);
+        playlistList.appendChild(li);
+      });
     }
 
     let viewW, viewH, dpr, frameRect = { x: 0, y: 0, w: 0, h: 0 };
@@ -336,6 +490,7 @@
 
     canvas.addEventListener("pointerdown", (e) => {
       initAudio();
+      if (soundEnabled && !synthTimer && !eqTimer && playlist.length) playCurrentTrack();
       const rect = canvas.getBoundingClientRect();
       spawnBurst(e.clientX - rect.left, e.clientY - rect.top, 42);
     });
@@ -347,57 +502,50 @@
       toggleRatioBtn.textContent = verticalMode ? t.ratioFull : t.ratioVertical;
       copyLinkBtn.textContent = t.copyLink;
       pickAudioBtn.textContent = t.pickAudio;
-      const name = currentTrack === "local"
-        ? (localTrackName || trackNames[lang].local)
-        : (trackNames[lang][currentTrack] || trackNames[lang].off);
+      togglePlaylistBtn.textContent = t.playlistBtn;
+      const active = playlist[currentIndex];
+      const name = !active ? "Off" : (active.kind === "local" ? active.name : presetMeta[active.key][lang]);
       trackLabel.textContent = `${t.musicPrefix}: ${name}`;
     }
 
-    pickAudioBtn.addEventListener("click", () => {
-      initAudio();
-      audioFileInput.click();
+    togglePlaylistBtn.addEventListener("click", () => playlistPanel.classList.toggle("open"));
+    closePanelBtn.addEventListener("click", () => playlistPanel.classList.remove("open"));
+
+    addPresetBtn.addEventListener("click", () => {
+      const key = addPresetSelect.value;
+      playlist.push({ id: "p-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5), kind: "preset", key });
+      savePresetOrder();
+      renderPlaylist();
+      updateLabels();
     });
+
+    pickAudioBtn.addEventListener("click", () => { initAudio(); audioFileInput.click(); });
 
     audioFileInput.addEventListener("change", () => {
-      const file = audioFileInput.files && audioFileInput.files[0];
-      if (!file) return;
-      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
-      localObjectUrl = URL.createObjectURL(file);
-      localAudio.src = localObjectUrl;
-      localTrackName = file.name.replace(/\.[^.]+$/, "").slice(0, 26);
-      localOption.hidden = false;
-      localOption.textContent = `📂 ${localTrackName}`;
-      currentTrack = "local";
-      musicSelect.value = "local";
-      initAudio();
-      startLocalAudio();
-      updateLabels();
+      const files = Array.from(audioFileInput.files || []);
+      if (!files.length) return;
+      const startIdx = playlist.length;
+      files.forEach((file, i) => {
+        playlist.push({
+          id: "loc-" + Date.now() + "-" + i,
+          kind: "local",
+          name: file.name.replace(/\.[^.]+$/, "").slice(0, 28),
+          url: URL.createObjectURL(file)
+        });
+      });
+      currentIndex = startIdx;
+      soundEnabled = true;
+      renderPlaylist();
+      playCurrentTrack();
     });
 
-    musicSelect.addEventListener("change", () => {
-      currentTrack = musicSelect.value;
-      if (validTracks.includes(currentTrack)) {
-        localStorage.setItem("postal2027_music", currentTrack);
-        if (window.location.protocol === "http:" || window.location.protocol === "https:") {
-          const nextUrl = new URL(window.location.href);
-          nextUrl.searchParams.set("music", currentTrack);
-          window.history.replaceState({}, "", nextUrl.toString());
-        }
-      }
-      initAudio();
-      if (currentTrack === "off") stopMusicLoop();
-      else if (currentTrack === "local") startLocalAudio();
-      else startMusicLoop();
-      updateLabels();
-    });
-
-    toggleLangBtn.addEventListener("click", () => { initAudio(); lang = lang === "es" ? "en" : "es"; updateLabels(); });
+    toggleLangBtn.addEventListener("click", () => { initAudio(); lang = lang === "es" ? "en" : "es"; renderPlaylist(); updateLabels(); });
     toggleSoundBtn.addEventListener("click", () => {
       soundEnabled = !soundEnabled;
       localAudio.muted = !soundEnabled;
       if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(soundEnabled ? 0.55 : 0, audioCtx.currentTime, 0.03);
-      if (soundEnabled) { initAudio(); if (currentTrack !== "off") startMusicLoop(); }
-      else stopMusicLoop();
+      if (soundEnabled) playCurrentTrack();
+      else stopPlayback();
       updateLabels();
     });
     toggleRatioBtn.addEventListener("click", () => { initAudio(); verticalMode = !verticalMode; computeFrame(); updateLabels(); });
@@ -530,6 +678,7 @@
       ctx.strokeRect(rect.x, rect.y, rect.w, rect.h); ctx.restore();
     }
 
+    renderPlaylist();
     updateLabels();
     const start = performance.now();
     function loop(now) {
