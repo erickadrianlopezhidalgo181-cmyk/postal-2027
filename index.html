@@ -7,7 +7,7 @@
 
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Postal Cuenta Regresiva 2027" />
-  <meta property="og:description" content="Fuegos artificiales, dedicatoria y conteo real hacia el 2027." />
+  <meta property="og:description" content="Fuegos artificiales, música elegible, dedicatoria y conteo real hacia el 2027." />
   <meta property="og:url" content="https://erickadrianlopezhidalgo181-cmyk.github.io/postal-2027/index.html" />
 
   <style>
@@ -23,15 +23,38 @@
       touch-action: manipulation;
     }
     canvas { width: 100vw; height: 100vh; display: block; }
+
+    .now-playing {
+      position: fixed; bottom: 18px; left: 18px;
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(12, 16, 34, 0.72);
+      border: 1px solid rgba(255, 207, 104, 0.35);
+      border-radius: 999px; padding: 7px 13px;
+      backdrop-filter: blur(8px); z-index: 10; font-size: 12px;
+      pointer-events: none; max-width: min(46vw, 320px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .eq { display: flex; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
+    .eq span {
+      width: 3px; height: 4px; border-radius: 2px;
+      background: linear-gradient(180deg, #ffcf68, #ff6b8b);
+      transition: height 0.12s ease;
+    }
+    .eq.paused span { height: 3px !important; opacity: 0.4; }
+
     .controls {
       position: fixed; bottom: 18px; right: 18px;
-      display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
+      z-index: 10; max-width: min(92vw, 820px);
     }
-    button {
+    button, select {
       background: rgba(255, 255, 255, 0.12); color: #fff6ef;
       border: 1px solid rgba(255, 207, 104, 0.45); border-radius: 999px;
-      padding: 8px 14px; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px);
+      padding: 8px 13px; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px);
+      outline: none;
     }
+    select option { background: #0c1022; color: #fff6ef; }
+
     .dedication-box {
       position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
       display: none; gap: 8px; background: rgba(12, 16, 34, 0.86);
@@ -53,8 +76,26 @@
   </div>
 
   <canvas id="scene"></canvas>
+  <audio id="localAudio" loop preload="metadata"></audio>
+  <input id="audioFileInput" type="file" accept="audio/*" hidden />
+
+  <div class="now-playing" id="nowPlaying">
+    <div class="eq paused" id="eqBars">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <span id="trackLabel">Música: Off</span>
+  </div>
 
   <div class="controls">
+    <select id="musicSelect" aria-label="Elegir música">
+      <option value="off">🎵 Sin música</option>
+      <option value="bells">🔔 Campanas 2027</option>
+      <option value="synth">✨ Synth Festivo</option>
+      <option value="piano">🌙 Piano Nocturno</option>
+      <option value="beat">🔥 Beat Urbano</option>
+      <option value="local" id="localOption" hidden>📂 Mi MP3 local</option>
+    </select>
+    <button id="pickAudioBtn">📂 Subir MP3</button>
     <button id="toggleLang">🌐 ES / EN</button>
     <button id="toggleSound">🔊 Sonido: ON</button>
     <button id="toggleRatio">📱 9:16</button>
@@ -70,6 +111,14 @@
     const canvas = document.getElementById("scene");
     const ctx = canvas.getContext("2d");
 
+    const localAudio = document.getElementById("localAudio");
+    const audioFileInput = document.getElementById("audioFileInput");
+    const pickAudioBtn = document.getElementById("pickAudioBtn");
+    const localOption = document.getElementById("localOption");
+
+    const musicSelect = document.getElementById("musicSelect");
+    const eqBars = document.getElementById("eqBars");
+    const trackLabel = document.getElementById("trackLabel");
     const toggleLangBtn = document.getElementById("toggleLang");
     const toggleSoundBtn = document.getElementById("toggleSound");
     const toggleRatioBtn = document.getElementById("toggleRatio");
@@ -81,7 +130,8 @@
     const replayBtn = document.getElementById("replay");
 
     let lang = "es", soundEnabled = true, verticalMode = false, forceCelebrate = false;
-    let lastBeepSecond = null, audioCtx = null;
+    let lastBeepSecond = null, audioCtx = null, masterGain = null, musicTimer = null, stepIndex = 0;
+    let localTrackName = "", localObjectUrl = null;
 
     const params = new URLSearchParams(window.location.search);
     const urlMsg = params.get("msg");
@@ -93,20 +143,54 @@
     const urlLang = params.get("lang");
     if (urlLang === "en" || urlLang === "es") lang = urlLang;
 
+    const validTracks = ["off", "bells", "synth", "piano", "beat"];
+    const urlMusic = params.get("music");
+    let currentTrack = validTracks.includes(urlMusic)
+      ? urlMusic
+      : (validTracks.includes(localStorage.getItem("postal2027_music")) ? localStorage.getItem("postal2027_music") : "bells");
+    musicSelect.value = currentTrack;
+
+    const trackNames = {
+      es: { off: "Sin música", bells: "Campanas 2027", synth: "Synth Festivo", piano: "Piano Nocturno", beat: "Beat Urbano", local: "MP3 local" },
+      en: { off: "Music Off", bells: "2027 Bells", synth: "Festive Synth", piano: "Night Piano", beat: "Urban Beat", local: "Local MP3" }
+    };
+
     const texts = {
       es: {
         missing: "Faltan...", labels: "DÍAS : HRS : MIN : SEG", wish: "¡Feliz Año Nuevo!", year: "2027",
         testOn: "🎉 Probar final", testOff: "⏱ Volver al conteo", soundOn: "🔊 Sonido: ON",
         soundOff: "🔇 Sonido: OFF", ratioVertical: "📱 9:16", ratioFull: "🖥️ Pantalla",
-        copyLink: "🔗 Copiar link", copied: "✅ Link copiado"
+        copyLink: "🔗 Copiar link", copied: "✅ Link copiado", musicPrefix: "Música",
+        pickAudio: "📂 Subir MP3"
       },
       en: {
         missing: "Countdown...", labels: "DAYS : HRS : MIN : SEC", wish: "Happy New Year", year: "2027",
         testOn: "🎉 Test finale", testOff: "⏱ Back to timer", soundOn: "🔊 Sound: ON",
         soundOff: "🔇 Sound: OFF", ratioVertical: "📱 9:16", ratioFull: "🖥️ Fullscreen",
-        copyLink: "🔗 Copy link", copied: "✅ Copied"
+        copyLink: "🔗 Copy link", copied: "✅ Copied", musicPrefix: "Track",
+        pickAudio: "📂 Load MP3"
       }
     };
+
+    const tracks = {
+      bells: { tempo: 340, type: "sine", notes: [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 587.33, 880] },
+      synth: { tempo: 230, type: "sawtooth", notes: [261.63, 329.63, 392.0, 523.25, 493.88, 392.0, 349.23, 440] },
+      piano: { tempo: 460, type: "triangle", notes: [220, 261.63, 329.63, 392.0, 329.63, 293.66, 246.94, 329.63] },
+      beat:  { tempo: 200, type: "square", notes: [110, 0, 110, 146.83, 130.81, 0, 164.81, 146.83] }
+    };
+
+    function pulseEq(active, energy = 0.7) {
+      const spans = eqBars.children;
+      if (!active) {
+        eqBars.classList.add("paused");
+        return;
+      }
+      eqBars.classList.remove("paused");
+      for (let i = 0; i < spans.length; i++) {
+        const h = Math.max(4, Math.round((0.25 + Math.random() * 0.75 * energy) * 14));
+        spans[i].style.height = h + "px";
+      }
+    }
 
     function getShareUrl() {
       const base = (window.location.protocol === "http:" || window.location.protocol === "https:")
@@ -115,28 +199,88 @@
       const url = new URL(base);
       url.searchParams.set("msg", dedication);
       url.searchParams.set("lang", lang);
+      url.searchParams.set("music", currentTrack === "local" ? "bells" : currentTrack);
       return url.toString();
     }
 
     function initAudio() {
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) audioCtx = new AudioContextClass();
+        if (!AudioContextClass) return;
+        audioCtx = new AudioContextClass();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = soundEnabled ? 0.55 : 0;
+        masterGain.connect(audioCtx.destination);
       }
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+      if (currentTrack === "local") {
+        startLocalAudio();
+      } else if (currentTrack !== "off" && !musicTimer) {
+        startMusicLoop();
+      }
     }
 
-    function playTone(freq = 660, duration = 0.08, type = "sine", gainVal = 0.06) {
-      if (!soundEnabled || !audioCtx) return;
+    function playTone(freq = 660, duration = 0.08, type = "sine", gainVal = 0.06, isMusic = false) {
+      if (!soundEnabled || !audioCtx || !masterGain || freq <= 0) return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(gainVal, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain); gain.connect(audioCtx.destination);
+
+      if (isMusic && type === "sawtooth") {
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(1400, now);
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal * 0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(filter); filter.connect(gain); gain.connect(masterGain);
+      } else {
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain); gain.connect(masterGain);
+      }
       osc.start(now); osc.stop(now + duration);
+    }
+
+    function stopMusicLoop() {
+      if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+      localAudio.pause();
+      pulseEq(false);
+    }
+
+    function startLocalAudio() {
+      stopMusicLoop();
+      if (!soundEnabled || !localObjectUrl) return;
+      localAudio.muted = false;
+      localAudio.volume = 0.85;
+      localAudio.play().catch(() => {});
+      musicTimer = setInterval(() => {
+        if (!soundEnabled || localAudio.paused) { pulseEq(false); return; }
+        pulseEq(true, 0.85);
+      }, 160);
+    }
+
+    function startMusicLoop() {
+      stopMusicLoop();
+      if (currentTrack === "local") { startLocalAudio(); return; }
+      const cfg = tracks[currentTrack];
+      if (!cfg || !soundEnabled) return;
+      stepIndex = 0;
+      musicTimer = setInterval(() => {
+        if (!soundEnabled || !audioCtx || audioCtx.state !== "running") return;
+        const note = cfg.notes[stepIndex % cfg.notes.length];
+        stepIndex++;
+        if (note > 0) {
+          const vol = currentTrack === "beat" ? 0.035 : 0.05;
+          playTone(note, (cfg.tempo / 1000) * 0.85, cfg.type, vol, true);
+          pulseEq(true, currentTrack === "beat" ? 1 : 0.72);
+        } else {
+          pulseEq(true, 0.25);
+        }
+      }, cfg.tempo);
     }
 
     let viewW, viewH, dpr, frameRect = { x: 0, y: 0, w: 0, h: 0 };
@@ -174,7 +318,7 @@
         const speed = 1.4 + Math.random() * 4.2;
         sparks.push({ x: cx, y: cy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, alpha: 1, size: 1.5 + Math.random() * 1.5, color });
       }
-      playTone(220 + Math.random() * 180, 0.14, "triangle", 0.045);
+      playTone(220 + Math.random() * 180, 0.14, "triangle", 0.045, false);
     }
 
     function spawnConfetti(rect) {
@@ -202,10 +346,60 @@
       toggleSoundBtn.textContent = soundEnabled ? t.soundOn : t.soundOff;
       toggleRatioBtn.textContent = verticalMode ? t.ratioFull : t.ratioVertical;
       copyLinkBtn.textContent = t.copyLink;
+      pickAudioBtn.textContent = t.pickAudio;
+      const name = currentTrack === "local"
+        ? (localTrackName || trackNames[lang].local)
+        : (trackNames[lang][currentTrack] || trackNames[lang].off);
+      trackLabel.textContent = `${t.musicPrefix}: ${name}`;
     }
 
+    pickAudioBtn.addEventListener("click", () => {
+      initAudio();
+      audioFileInput.click();
+    });
+
+    audioFileInput.addEventListener("change", () => {
+      const file = audioFileInput.files && audioFileInput.files[0];
+      if (!file) return;
+      if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
+      localObjectUrl = URL.createObjectURL(file);
+      localAudio.src = localObjectUrl;
+      localTrackName = file.name.replace(/\.[^.]+$/, "").slice(0, 26);
+      localOption.hidden = false;
+      localOption.textContent = `📂 ${localTrackName}`;
+      currentTrack = "local";
+      musicSelect.value = "local";
+      initAudio();
+      startLocalAudio();
+      updateLabels();
+    });
+
+    musicSelect.addEventListener("change", () => {
+      currentTrack = musicSelect.value;
+      if (validTracks.includes(currentTrack)) {
+        localStorage.setItem("postal2027_music", currentTrack);
+        if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set("music", currentTrack);
+          window.history.replaceState({}, "", nextUrl.toString());
+        }
+      }
+      initAudio();
+      if (currentTrack === "off") stopMusicLoop();
+      else if (currentTrack === "local") startLocalAudio();
+      else startMusicLoop();
+      updateLabels();
+    });
+
     toggleLangBtn.addEventListener("click", () => { initAudio(); lang = lang === "es" ? "en" : "es"; updateLabels(); });
-    toggleSoundBtn.addEventListener("click", () => { initAudio(); soundEnabled = !soundEnabled; updateLabels(); });
+    toggleSoundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      localAudio.muted = !soundEnabled;
+      if (masterGain && audioCtx) masterGain.gain.setTargetAtTime(soundEnabled ? 0.55 : 0, audioCtx.currentTime, 0.03);
+      if (soundEnabled) { initAudio(); if (currentTrack !== "off") startMusicLoop(); }
+      else stopMusicLoop();
+      updateLabels();
+    });
     toggleRatioBtn.addEventListener("click", () => { initAudio(); verticalMode = !verticalMode; computeFrame(); updateLabels(); });
     editMsgBtn.addEventListener("click", () => { initAudio(); dedicationBox.classList.toggle("open"); dedicationInput.focus(); });
     saveDedicationBtn.addEventListener("click", () => {
@@ -233,7 +427,7 @@
       forceCelebrate = !forceCelebrate;
       if (forceCelebrate) {
         spawnBurst(frameRect.x + frameRect.w * 0.5, frameRect.y + frameRect.h * 0.28, 70, "#ffcf68");
-        playTone(880, 0.22, "sine", 0.08);
+        playTone(880, 0.22, "sine", 0.08, false);
       }
       updateLabels();
     });
@@ -291,7 +485,7 @@
       const seconds = totalSeconds % 60;
       if (totalSeconds <= 10 && totalSeconds > 0 && totalSeconds !== lastBeepSecond) {
         lastBeepSecond = totalSeconds;
-        playTone(totalSeconds === 1 ? 980 : 660, 0.09, "sine", 0.06);
+        playTone(totalSeconds === 1 ? 980 : 660, 0.09, "sine", 0.06, false);
       }
       const pad = (n) => String(n).padStart(2, "0");
       const timeText = days > 0 ? `${pad(days)}d ${pad(hours)}:${pad(minutes)}:${pad(seconds)}` : `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
